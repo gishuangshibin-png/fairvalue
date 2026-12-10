@@ -1,0 +1,13 @@
+# Render 蓝图（需付费实例 + 持久磁盘；字段请以 Render 官方文档为准）
+services:
+  - type: web
+    name: fairvalue
+    runtime: docker
+    plan: starter
+    disk:
+      name: data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: FMP_API_KEY
+        sync: false
