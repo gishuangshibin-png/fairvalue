@@ -1,5 +1,6 @@
 """金融股（银行/保险/券商）估值：合理市净率 P/B = (ROE − g) / (Ke − g)，每股价值 = P/B × 每股净资产。"""
 import pandas as pd, plotly.express as px, streamlit as st
+from ui import pplot
 
 FIN = ("Financial Services", "Financials")
 
@@ -48,6 +49,6 @@ def render(d, rf, erp, ticker):
     kes = [ke + x / 200 for x in (-4, -2, 0, 2, 4)]
     df = pd.DataFrame([[justified_pb(r, k, g) * bvps if k > g else float("nan") for r in roes] for k in kes],
                       index=[f"{k*100:.1f}%" for k in kes], columns=[f"{r*100:.1f}%" for r in roes])
-    st.plotly_chart(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="RdYlGn",
+    pplot(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="RdYlGn",
                               labels=dict(x="ROE", y="Ke", color="每股价值")), width="stretch")
     st.caption("局限：账面净资产含商誉等无形资产；银行盈利受利率与信用周期影响，ROE 请用正常化水平。免责声明：仅供教育与研究，不构成投资建议。")

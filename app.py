@@ -1,19 +1,22 @@
 import os, time
 import store, financial
+from ui import inject, pplot
 import pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from engine import DCFInput, dcf_value, reverse_dcf, sensitivity, scenarios, divergence
 from model import build, relative_table, quality_flags
 from data import fetch, get_rf, QuotaError
 from tickers import TICKERS, FOREIGN
 
-st.set_page_config(page_title="美股公允价值工作台", layout="wide")
+st.set_page_config(page_title="美股估值工作台", layout="wide", initial_sidebar_state="collapsed")
+inject()
 store.seed_if_empty()
-st.title("美股公允价值工作台 · V2")
+st.title("美股估值工作台")
 st.caption("教育与研究工具，不构成投资建议。估值对假设极度敏感：看区间、看假设，不看单一数字。")
 
 # ---------------- 侧边栏 ----------------
-st.caption("📱 手机访问：点左上角「>」展开菜单，可切换页面、选择股票与登录。")
-page = st.sidebar.radio("页面", ["单股分析", "股票池总览", "方法说明", "法律声明"])
+st.caption("登录、保存情景：点左上角「›」菜单")
+page = st.radio("页面", ["单股分析", "股票池总览", "方法说明", "法律声明"], horizontal=True, label_visibility="collapsed",
+                format_func={"单股分析": "分析", "股票池总览": "总览", "方法说明": "方法", "法律声明": "声明"}.get)
 key = os.getenv("FMP_API_KEY", "")   # 仅后台刷新使用；普通用户无需 Key
 user = st.session_state.get("user")
 with st.sidebar:
@@ -77,13 +80,13 @@ if page == "方法说明":
 
 # ---------------- 全局利率参数 ----------------
 rf_auto = get_rf(key)
-st.sidebar.subheader("全局参数")
-rf = st.sidebar.number_input("无风险利率 %（美债10Y）", value=round((rf_auto or 0.042) * 100, 2), step=0.05,
+adv = st.expander("⚙️ 参数设置（利率 / 风险 / Beta）")
+rf = adv.number_input("无风险利率 %（美债10Y）", value=round((rf_auto or 0.042) * 100, 2), step=0.05,
                              help="已自动同步美债10Y收益率；同步失败则使用默认 4.2%，请手动更新。") / 100
-st.sidebar.caption("利率来源：FMP 自动同步" if rf_auto else "利率来源：默认值，请手动核对")
-erp = st.sidebar.number_input("股权风险溢价 %", value=4.5, step=0.1,
+adv.caption("利率来源：FMP 自动同步" if rf_auto else "利率来源：默认值，请手动核对")
+erp = adv.number_input("股权风险溢价 %", value=4.5, step=0.1,
                               help="投资股票相对无风险资产要求的额外回报。可参考 Damodaran 网站每月更新的数值。") / 100
-kd = st.sidebar.number_input("债务成本 %", value=5.0, step=0.1) / 100
+kd = adv.number_input("债务成本 %", value=5.0, step=0.1) / 100
 
 
 def fx_ads(d, ticker):
@@ -138,8 +141,10 @@ if page == "股票池总览":
                      "默认假设增速%": p.g1 * 100, "折现率%": p.wacc * 100, "备注": note})
     if rows:
         df = pd.DataFrame(rows).sort_values("与股价差距%", ascending=False, na_position="last")
-        st.dataframe(df.style.format({"股价": "${:.2f}", "模型基准价值": "${:.2f}", "与股价差距%": "{:+.1f}",
-                                       "市场隐含增速%": "{:.1f}", "默认假设增速%": "{:.1f}", "折现率%": "{:.1f}"}, na_rep="—"),
+        fmt = {"股价": "${:.2f}", "模型基准价值": "${:.2f}", "与股价差距%": "{:+.1f}",
+               "市场隐含增速%": "{:.1f}", "默认假设增速%": "{:.1f}", "折现率%": "{:.1f}"}
+        show = df if st.checkbox("显示全部列", value=False) else df[["代码", "股价", "模型基准价值", "与股价差距%", "市场隐含增速%", "备注"]]
+        st.dataframe(show.style.format({k: v for k, v in fmt.items() if k in show.columns}, na_rep="—"),
                      width="stretch", hide_index=True)
         st.download_button("导出 CSV", df.to_csv(index=False).encode("utf-8-sig"), "pool_overview.csv")
         st.caption("默认假设：增速=近3年营收CAGR(0–25%封顶)，FCF=近3年平均(已扣SBC)，永续增长2.5%。请进入「单股分析」调整后再判断。")
@@ -148,7 +153,7 @@ if page == "股票池总览":
     st.stop()
 
 # ======================= 单股分析 =======================
-ticker = st.sidebar.selectbox("股票", TICKERS)
+ticker = st.selectbox("股票", TICKERS)
 try:
     d = fetch(ticker, key, cache_only=not key)
     if d is None:
@@ -172,10 +177,10 @@ if d.get("sector") in financial.FIN:
 fx, ads = fx_ads(d, ticker)
 if d["currency"] != "USD":
     st.warning(f"财报币种为 {d['currency']}，请核对汇率与 ADS 比例。")
-    fx = st.sidebar.number_input("汇率（财报币种→美元）", value=float(fx), format="%.4f")
-    ads = st.sidebar.number_input("每 ADS 对应普通股数", value=float(ads))
-beta = st.sidebar.number_input("Beta", value=float(d["beta"]), step=0.05, help="股价相对大盘的波动程度，越高折现率越高。")
-extra = st.sidebar.number_input("额外风险折价 %", value=2.0 if ticker in FOREIGN and ticker != "TSM" else 0.0, step=0.5,
+    fx = adv.number_input("汇率（财报币种→美元）", value=float(fx), format="%.4f")
+    ads = adv.number_input("每 ADS 对应普通股数", value=float(ads))
+beta = adv.number_input("Beta", value=float(d["beta"]), step=0.05, help="股价相对大盘的波动程度，越高折现率越高。")
+extra = adv.number_input("额外风险折价 %", value=2.0 if ticker in FOREIGN and ticker != "TSM" else 0.0, step=0.5,
                                 help="如 VIE 结构、退市、地缘政治风险，直接加到折现率上。") / 100
 
 base_opt = st.radio("基期自由现金流（已扣 SBC）", ["最近一年", "近3年平均", "手动输入"], horizontal=True)
@@ -232,8 +237,8 @@ t0, t1, t2, t3, t4 = st.tabs(["估值总览", "敏感性热力图", "相对估�
 with t0:
     bars = []
     if dcf_ok:
-        bars.append(("DCF（悲观–乐观）", sc["悲观"], sc["乐观"], sc["基准"]))
-    bars += [(x["方法"] + "（历史25–75分位）", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in rel]
+        bars.append(("DCF<br>悲观–乐观", sc["悲观"], sc["乐观"], sc["基准"]))
+    bars += [(x["方法"] + "<br>历史25–75分位", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in rel]
     if bars:
         fig = go.Figure()
         for name, lo, hi, mid in bars:
@@ -242,14 +247,14 @@ with t0:
                                  hovertemplate=f"{name}<br>中枢 ${mid:,.0f}<extra></extra>"))
         fig.add_vline(x=price, line_dash="dash", annotation_text=f"当前股价 ${price:,.0f}")
         fig.update_layout(height=120 + 60 * len(bars), margin=dict(l=10, r=10, t=30, b=10), xaxis_title="每股价值（美元）")
-        st.plotly_chart(fig, width="stretch")
+        pplot(fig, width="stretch")
         st.caption("各方法的区间与当前股价（虚线）对照。区间重叠越多，结论越稳；差异大时回到假设本身找原因。")
 with t1:
     if dcf_ok:
         gs = [g1 + x / 100 for x in range(-6, 7, 2)]
         ws = [wacc + x / 200 for x in range(-4, 5)]
         df = pd.DataFrame(sensitivity(p, gs, ws), index=[f"{w*100:.1f}%" for w in ws], columns=[f"{g*100:.0f}%" for g in gs])
-        st.plotly_chart(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="RdYlGn",
+        pplot(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="RdYlGn",
                                   labels=dict(x="高增长期增速", y="WACC", color="每股价值")), width="stretch")
 with t2:
     if rel:
@@ -283,8 +288,9 @@ else:
         store.save_scenario(user, ticker, nm, {"g1": round(g1 * 100, 1), "g_term": round(g_term * 100, 1), "wacc": round(wacc * 100, 1)})
         st.success("已保存")
     for s in store.scenarios(user, ticker):
-        a, b, c_ = st.columns([5, 1, 1]); q = s["params"]
-        a.write(f"**{s['name']}**　增速 {q['g1']}% ｜ 永续 {q['g_term']}% ｜ WACC {q['wacc']}%　（{time.strftime('%m-%d', time.localtime(s['ts']))}）")
+        q = s["params"]
+        st.write(f"**{s['name']}**　增速 {q['g1']}% ｜ 永续 {q['g_term']}% ｜ WACC {q['wacc']}%　（{time.strftime('%m-%d', time.localtime(s['ts']))}）")
+        b, c_ = st.columns(2)
         b.button("载入", key=f"ld{s['id']}", on_click=load_s, args=(q, ticker))
         c_.button("删除", key=f"dl{s['id']}", on_click=store.delete_scenario, args=(user, s["id"]))
 

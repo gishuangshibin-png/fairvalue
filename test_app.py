@@ -25,20 +25,20 @@ at.run()
 assert not at.exception, at.exception
 print("单股页 指标:", [m.value for m in at.metric][:4], "| 警告数:", len(at.warning))
 for t in ["BA", "BABA"]:
-    at.sidebar.selectbox[0].set_value(t).run()
+    at.selectbox[0].set_value(t).run()
     assert not at.exception, (t, at.exception)
     print(t, "OK, 警告:", [w.value[:20] for w in at.warning][:3])
-at.sidebar.radio[0].set_value("股票池总览").run()
+at.radio[0].set_value("股票池总览").run()
 assert not at.exception, at.exception
 print("总览页 OK, 表格数:", len(at.dataframe))
-at.sidebar.radio[0].set_value("单股分析").run()
-at.sidebar.selectbox[0].set_value("JPM").run()
+at.radio[0].set_value("单股分析").run()
+at.selectbox[0].set_value("JPM").run()
 assert not at.exception, at.exception
 assert any("合理价值" in m.label for m in at.metric), "金融股页未渲染"
 print("金融股页 OK")
 # 自选 / 保存 / 载入情景
-at.sidebar.radio[0].set_value("单股分析").run()
-at.sidebar.selectbox[0].set_value("AAPL").run()
+at.radio[0].set_value("单股分析").run()
+at.selectbox[0].set_value("AAPL").run()
 [b for b in at.button if "加入自选" in b.label][0].click().run()
 assert store.watchlist("tester") == ["AAPL"]
 at.slider[0].set_value(15.0).run()
@@ -49,8 +49,8 @@ at.slider[0].set_value(5.0).run()
 assert at.slider[0].value == 15.0, at.slider[0].value
 assert not at.exception, at.exception
 print("自选/情景 OK")
-at.sidebar.radio[0].set_value("法律声明").run()
+at.radio[0].set_value("法律声明").run()
 assert not at.exception, at.exception
-at.sidebar.radio[0].set_value("方法说明").run()
+at.radio[0].set_value("方法说明").run()
 assert not at.exception, at.exception
 print("全部页面通过")
