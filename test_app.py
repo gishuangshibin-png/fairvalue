@@ -13,7 +13,7 @@ def mock(ticker, key, max_age_hours=24, cache_only=False):
             "fcf_hist": [-5e9, -3e9, -1e9, 2e9] if neg else [100e9, 95e9, 90e9, 85e9],
             "fcf_reported": [110e9, 105e9, 100e9, 95e9],
             "rev_hist": [400e9, 380e9, 360e9, 340e9], "eps": 6.5, "ebitda": 140e9,
-            "equity": 350e9, "net_income": 55e9, "shares": 15e9, "debt": 100e9, "cash": 70e9,
+            "equity": 350e9, "net_income": 55e9, "capex_hist": [12e9, 11e9, 10e9, 9e9], "da_hist": [8e9, 8e9, 7e9, 7e9], "opinc_hist": [120e9, 112e9, 105e9, 98e9], "shares": 15e9, "debt": 100e9, "cash": 70e9,
             "hist_pe": [25, 28, 30, 33, 27], "hist_ev_ebitda": [18, 20, 22, 24, 21], "hist_p_fcf": [24, 26, 29, 31, 27]}
 data.fetch = mock
 data.get_rf = lambda key: 0.043

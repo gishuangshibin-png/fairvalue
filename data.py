@@ -12,11 +12,20 @@ class QuotaError(Exception):
     pass
 
 
+class PlanError(Exception):
+    """402：该接口或该股票不在当前套餐范围内。"""
+
+
 def _get(path, key, **params):
     r = requests.get(f"{BASE}/{path}", params={**params, "apikey": key}, timeout=20)
+    if r.status_code == 402:
+        raise PlanError(f"{path} {params.get('symbol', '')} 超出当前套餐范围（402）")
     if r.status_code == 429:
         raise QuotaError("今日 API 额度已用完（429）")
-    r.raise_for_status()
+    try:
+        r.raise_for_status()
+    except requests.HTTPError:
+        raise RuntimeError(f"{path} {params.get('symbol', '')} HTTP {r.status_code}") from None
     return r.json()
 
 
@@ -60,6 +69,9 @@ def fetch(ticker: str, key: str, max_age_hours=24, cache_only=False):
         "debt": bs[0].get("totalDebt") or 0,
         "cash": bs[0].get("cashAndShortTermInvestments") or 0,
         "equity": bs[0].get("totalStockholdersEquity"), "net_income": inc[0].get("netIncome"),
+        "capex_hist": [abs(c.get("capitalExpenditure") or 0) for c in cf],
+        "da_hist": [c.get("depreciationAndAmortization") or 0 for c in cf],
+        "opinc_hist": [i.get("operatingIncome") or 0 for i in inc],
         "hist_pe": _pos(ratios, "priceToEarningsRatio"),
         "hist_ev_ebitda": _pos(ratios, "enterpriseValueMultiple"),
         "hist_p_fcf": _pos(ratios, "priceToFreeCashFlowRatio"),

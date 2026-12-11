@@ -1,5 +1,5 @@
 import os, time
-import store, financial
+import store, financial, value_view
 from ui import inject, pplot
 import pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from engine import DCFInput, dcf_value, reverse_dcf, sensitivity, scenarios, divergence
@@ -9,7 +9,12 @@ from tickers import TICKERS, FOREIGN
 
 st.set_page_config(page_title="美股估值工作台", layout="wide", initial_sidebar_state="collapsed")
 inject()
-store.seed_if_empty()
+@st.cache_resource
+def _sync_seed(mtime):
+    return store.seed_if_empty()
+
+
+_sync_seed(os.path.getmtime(store.SEED) if os.path.exists(store.SEED) else 0)
 st.title("美股估值工作台")
 st.caption("教育与研究工具，不构成投资建议。估值对假设极度敏感：看区间、看假设，不看单一数字。")
 
@@ -153,7 +158,7 @@ if page == "股票池总览":
     st.stop()
 
 # ======================= 单股分析 =======================
-ticker = st.selectbox("股票", TICKERS)
+ticker = st.selectbox("股票", store.available(TICKERS) or TICKERS)
 try:
     d = fetch(ticker, key, cache_only=not key)
     if d is None:
@@ -183,6 +188,7 @@ beta = adv.number_input("Beta", value=float(d["beta"]), step=0.05, help="股价�
 extra = adv.number_input("额外风险折价 %", value=2.0 if ticker in FOREIGN and ticker != "TSM" else 0.0, step=0.5,
                                 help="如 VIE 结构、退市、地缘政治风险，直接加到折现率上。") / 100
 
+top = st.container()   # 估值结果放在滑块上方，手机上无需先划过滑块
 base_opt = st.radio("基期自由现金流（已扣 SBC）", ["最近一年", "近3年平均", "手动输入"], horizontal=True)
 p0, meta = build(d, rf=rf, erp=erp, kd=kd, extra=extra, fx=fx, ads=ads, beta=beta,
                  base="avg3" if base_opt == "近3年平均" else "last")
@@ -210,9 +216,9 @@ implied = reverse_dcf(p, price) if dcf_ok else None
 rel = relative_table(d, fx, ads)
 
 for msg in quality_flags(d, p, r, meta["fcf_hist"]):
-    st.warning(msg)
+    top.warning(msg)
 
-m1, m2, m3, m4 = st.columns(4)
+m1, m2, m3, m4 = top.columns(4)
 m1.metric("当前股价", f"${price:,.2f}")
 if dcf_ok:
     fv = r["per_share"]
@@ -221,7 +227,7 @@ if dcf_ok:
     m4.metric("市场隐含增速", f"{implied*100:.1f}%" if implied is not None else "无解",
               help="在你设定的折现率和永续增速下，当前股价对应的前5年FCF年增长率。")
     if implied is not None:
-        st.caption(f"解读：当前股价相当于市场预期未来 5 年 FCF 年增长约 {implied*100:.1f}%，你的假设是 {g1*100:.1f}%。问自己：哪个更合理？")
+        top.caption(f"解读：当前股价相当于市场预期未来 5 年 FCF 年增长约 {implied*100:.1f}%，你的假设是 {g1*100:.1f}%。问自己：哪个更合理？")
 else:
     m2.metric("DCF", "不适用")
 
@@ -230,10 +236,13 @@ vals = {"DCF": r["per_share"] if dcf_ok else None}
 vals.update({x["方法"]: x["中(中位)"] for x in rel})
 dv = divergence(vals)
 if dv == dv:
-    st.info(f"模型分歧度：{dv*100:.0f}%（各方法中位估值的最高与最低之差 ÷ 中位数）。"
+    top.info(f"模型分歧度：{dv*100:.0f}%（各方法中位估值的最高与最低之差 ÷ 中位数）。"
             + ("分歧较大，说明结论对方法很敏感，需更谨慎。" if dv > 0.6 else "各方法大体接近。"))
 
-t0, t1, t2, t3, t4 = st.tabs(["估值总览", "敏感性热力图", "相对估值", "现金流预测", "数据明细"])
+top.caption("↓ 拖动下方「假设」滑块，上面的结果会实时变化")
+t0, tv, t1, t2, t3, t4 = st.tabs(["估值总览", "价值投资视角", "敏感性热力图", "相对估值", "现金流预测", "数据明细"])
+with tv:
+    value_view.render(d, p, rf, price, fx, ticker, r["per_share"] if dcf_ok else None)
 with t0:
     bars = []
     if dcf_ok:
@@ -251,8 +260,8 @@ with t0:
         st.caption("各方法的区间与当前股价（虚线）对照。区间重叠越多，结论越稳；差异大时回到假设本身找原因。")
 with t1:
     if dcf_ok:
-        gs = [g1 + x / 100 for x in range(-6, 7, 2)]
-        ws = [wacc + x / 200 for x in range(-4, 5)]
+        gs = [g1 + x / 100 for x in range(-4, 5, 2)]
+        ws = [wacc + x / 200 for x in range(-3, 4)]
         df = pd.DataFrame(sensitivity(p, gs, ws), index=[f"{w*100:.1f}%" for w in ws], columns=[f"{g*100:.0f}%" for g in gs])
         pplot(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="RdYlGn",
                                   labels=dict(x="高增长期增速", y="WACC", color="每股价值")), width="stretch")

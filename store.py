@@ -95,9 +95,19 @@ def export_seed(path=SEED):
 
 
 def seed_if_empty():
-    if _run("SELECT 1 FROM stocks LIMIT 1") or not os.path.exists(SEED):
+    """同步种子数据：库里没有、或种子里的数据更新，就写入（名称保留旧的，实际是增量同步）。返回更新条数。"""
+    if not os.path.exists(SEED):
         return 0
-    rows = json.load(open(SEED))
-    for r in rows:
-        _run("INSERT OR IGNORE INTO stocks VALUES(?,?,?)", (r["ticker"], r["js"], r["ts"]))
-    return len(rows)
+    have = {r["ticker"]: r["ts"] for r in _run("SELECT ticker, ts FROM stocks")}
+    n = 0
+    for r in json.load(open(SEED)):
+        if r["ts"] > have.get(r["ticker"], 0):
+            _run("INSERT OR REPLACE INTO stocks VALUES(?,?,?)", (r["ticker"], r["js"], r["ts"]))
+            n += 1
+    return n
+
+
+def available(tickers):
+    """库中已有数据的股票（保持 tickers 的顺序）。"""
+    have = {r["ticker"] for r in _run("SELECT ticker FROM stocks")}
+    return [t for t in tickers if t in have]

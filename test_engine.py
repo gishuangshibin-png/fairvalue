@@ -20,3 +20,16 @@ assert abs(financial.justified_pb(0.12, 0.10, 0.03) - 0.09 / 0.07) < 1e-9
 v = financial.value({"equity": 100e9, "net_income": 12e9, "shares": 1e9, "beta": 1.0}, rf=0.04, erp=0.06, g=0.03)
 assert abs(v - 0.09 / 0.07 * 100) < 1e-6
 print("金融股模型测试通过")
+
+import value_view
+d_ = {"fcf_hist": [100.0, 90.0, 80.0, 70.0], "capex_hist": [50.0, 40.0, 30.0, 20.0], "da_hist": [30.0, 40.0, 10.0, 25.0],
+      "opinc_hist": [20.0, 18.0, 17.0, 15.0], "rev_hist": [100.0, 95.0, 90.0, 85.0], "equity": 100.0, "net_income": 20.0}
+oe_ = value_view.owner_earnings(d_)
+assert oe_ == [120.0, 90.0, 100.0, 70.0], oe_          # 加回 capex - min(capex, D&A)
+assert value_view.owner_earnings({"fcf_hist": [1]}) is None
+ck = {c[0]: c[1] for c in value_view.stability_checks(d_)}
+assert ck["营收逐年增长"] and ck["ROE ≥ 15%"] and ck["经营利润率波动 ≤ 5 个百分点"]
+p_ = DCFInput(fcf0=1, g1=0.05, g_term=0.02, wacc=0.09, net_debt=0, shares=10)
+assert value_view.conservative_value(p_, 100, 0.04, 0.03, 0.05, 0.02) is not None
+assert value_view.conservative_value(p_, -5, 0.04, 0.03, 0.05, 0.02) is None
+print("价值投资视角测试通过")

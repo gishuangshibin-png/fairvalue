@@ -28,3 +28,13 @@ importlib.reload(store); store.SEED = seed_path
 assert store.seed_if_empty() == 2 and store.load_stock("MSFT")[0]["x"] == 1
 assert store.seed_if_empty() == 0                                # 已有数据不重复导入
 print("种子数据测试通过")
+
+# 种子更新：库里已有旧数据时，较新的种子应覆盖
+import time as _t
+rows = json.load(open(store.SEED)); rows[0]["js"] = json.dumps({"schema": 2, "x": 99}); rows[0]["ts"] = _t.time() + 100
+json.dump(rows, open(store.SEED, "w"))
+assert store.seed_if_empty() == 1
+print("种子增量更新测试通过")
+
+assert store.available(["MSFT", "ZZZ", "AAPL"]) == ["MSFT"] or "MSFT" in store.available(["MSFT", "ZZZ"])
+print("available 测试通过")
