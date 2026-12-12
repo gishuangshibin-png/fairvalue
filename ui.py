@@ -13,7 +13,7 @@ CSS = """<style>
 [data-testid="stAppDeployButton"],.stDeployButton,[class*="viewerBadge"],[class*="StatusWidget"]{display:none!important;visibility:hidden!important}
 header[data-testid="stHeader"]{background:var(--page)!important;height:2.5rem!important}   /* 不透明：滚动内容不会从吸顶条上方的缝里透出来 */
 [data-testid="stElementContainer"]:has(style){display:none!important}
-.block-container{padding-top:2.6rem;max-width:1100px}
+.block-container,[data-testid="stMainBlockContainer"]{padding-top:3.4rem!important;max-width:1100px}   /* 必须大于顶栏高度(2.5rem)，否则标题被顶栏盖住 */
 h1{padding:0 0 .3rem!important;font-size:1.55rem!important;line-height:1.25!important}
 .stApp,.stApp *{font-variant-numeric:tabular-nums}
 /* 卡片：半透明中性底，文字继承页面颜色 */
@@ -51,7 +51,7 @@ div[data-testid="stVerticalBlock"]:has(> .element-container .sv-anchor){position
 .sv-price{position:absolute;top:-5px;width:3px;height:18px;background:var(--pxc);border-radius:2px}
 .sv-scale{display:flex;justify-content:space-between;font-size:.72rem;color:var(--mut)}
 @media (max-width:640px){
- .block-container{padding:2.6rem .75rem 5rem}
+ .block-container,[data-testid="stMainBlockContainer"]{padding:3.4rem .75rem 5rem!important}
  h1{font-size:1.35rem!important} h2,h3{font-size:1.1rem!important}
  [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:.4rem!important}
  [data-testid="stColumn"],[data-testid="column"]{min-width:calc(50% - .4rem)!important;flex:1 1 calc(50% - .4rem)!important}
