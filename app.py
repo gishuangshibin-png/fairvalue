@@ -218,7 +218,7 @@ g1 = c1.number_input("高增长期增速 %", -10.0, 40.0, float(round(meta["g1_a
 g_term = c2.number_input("永续增长率 %", 0.0, 4.0, 2.5, 0.1, key=f"gt_{ticker}", help="第10年后永远增长的速度，不宜超过长期经济增速。") / 100
 wacc = c3.number_input("折现率 WACC %", 5.0, 15.0, float(round(meta["wacc_auto"] * 100, 1)), 0.1,
                  key=f"w_{ticker}", help="未来现金流打折的比例，越高估值越低。默认由 CAPM 自动计算。") / 100
-c4.metric("增速默认来源", meta["g_src"], f"历史CAGR {meta['cagr']*100:.1f}%", delta_color="off")
+c4.caption(f"增速来源：**{meta['g_src']}**（历史 CAGR {meta['cagr']*100:.1f}%）")
 if wacc <= g_term:
     st.error("折现率必须大于永续增长率"); st.stop()
 
@@ -267,19 +267,20 @@ with tp:
     peers.render(d, snap)
     peers.consensus_panel(d, meta)
 with t0:
+    short = lambda t: t.replace("市盈率 ", "").replace("市现率 ", "").replace("（同行）", "")
     bars = []
     if dcf_ok:
-        bars.append(("DCF<br>悲观–乐观", sc["悲观"], sc["乐观"], sc["基准"]))
-    bars += [(x["方法"] + "<br>历史25–75分位", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in rel] + [(x["方法"] + "<br>同行25–75分位", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in prow]
+        bars.append(("DCF", sc["悲观"], sc["乐观"], sc["基准"]))
+    bars += [(short(x["方法"]) + " 历史", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in rel]
+    bars += [(short(x["方法"]) + " 同行", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in prow]
     if bars:
         fig = go.Figure()
         for name, lo, hi, mid in bars:
-            fig.add_trace(go.Bar(y=[name], x=[hi - lo], base=[lo], orientation="h", showlegend=False,
-                                 text=f"${lo:,.0f} – ${hi:,.0f}", textposition="inside",
-                                 hovertemplate=f"{name}<br>中枢 ${mid:,.0f}<extra></extra>"))
-        fig.update_traces(marker_color="#3B82F6")
-        fig.add_vline(x=price, line_dash="dash", annotation_text=f"当前股价 ${price:,.0f}")
-        fig.update_layout(height=120 + 60 * len(bars), margin=dict(l=10, r=10, t=30, b=10), xaxis_title="每股价值（美元）")
+            fig.add_trace(go.Bar(y=[f"{name}<br>${lo:,.0f}–${hi:,.0f}"], x=[hi - lo], base=[lo], orientation="h", showlegend=False,
+                                 marker_color="#3B82F6", hovertemplate=f"中枢 ${mid:,.0f}<extra></extra>"))
+        fig.add_vline(x=price, line_dash="dash", line_color="#F59E0B", annotation_text=f"股价 ${price:,.0f}", annotation_position="top")
+        fig.update_yaxes(autorange="reversed")
+        fig.update_layout(height=90 + 58 * len(bars), margin=dict(l=8, r=8, t=44, b=8))
         pplot(fig, width="stretch")
         st.caption("各方法的区间与当前股价（虚线）对照。区间重叠越多，结论越稳；差异大时回到假设本身找原因。")
 with t1:

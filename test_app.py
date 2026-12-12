@@ -42,8 +42,7 @@ assert any("偏" in m.label or "适中" in m.label for m in at.metric), "状态�
 print("估值状态页 OK")
 at.segmented_control[0].set_value("单股分析").run()
 at.selectbox[0].set_value("AAPL").run()
-src = [m for m in at.metric if m.label == "增速默认来源"]
-assert src and src[0].value == "分析师一致预期", [(m.label, m.value) for m in at.metric]
+assert any("增速来源" in c.value and "分析师一致预期" in c.value for c in at.caption), [c.value for c in at.caption]
 assert abs(at.number_input(key="g1_AAPL").value - 7.0) < 0.05, at.number_input(key="g1_AAPL").value     # (490/400)^(1/3)-1
 assert any("同行" in str(t.label) for t in at.tabs), [t.label for t in at.tabs]
 print("一致预期默认增速 + 同行标签页 OK")
