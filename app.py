@@ -1,6 +1,6 @@
 import os, time
-import store, financial, value_view
-from ui import inject, pplot
+import store, financial, value_view, status, peers
+from ui import inject, pplot, valuation_card
 import pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from engine import DCFInput, dcf_value, reverse_dcf, sensitivity, scenarios, divergence
 from model import build, relative_table, quality_flags
@@ -16,12 +16,11 @@ def _sync_seed(mtime):
 
 _sync_seed(os.path.getmtime(store.SEED) if os.path.exists(store.SEED) else 0)
 st.title("美股估值工作台")
-st.caption("教育与研究工具，不构成投资建议。估值对假设极度敏感：看区间、看假设，不看单一数字。")
 
 # ---------------- 侧边栏 ----------------
-st.caption("登录、保存情景：点左上角「›」菜单")
-page = st.radio("页面", ["单股分析", "股票池总览", "方法说明", "法律声明"], horizontal=True, label_visibility="collapsed",
-                format_func={"单股分析": "分析", "股票池总览": "总览", "方法说明": "方法", "法律声明": "声明"}.get)
+st.markdown('<div class="sv-note">ⓘ 仅供教育研究，非投资建议 · 登录在左上角「›」</div>', unsafe_allow_html=True)
+page = st.segmented_control("页面", ["单股分析", "估值状态", "股票池总览", "方法说明", "法律声明"], default="单股分析", key="nav", label_visibility="collapsed",
+                format_func={"单股分析": "分析", "估值状态": "状态", "股票池总览": "总览", "方法说明": "方法", "法律声明": "声明"}.get) or "单股分析"
 key = os.getenv("FMP_API_KEY", "")   # 仅后台刷新使用；普通用户无需 Key
 user = st.session_state.get("user")
 with st.sidebar:
@@ -100,6 +99,10 @@ def fx_ads(d, ticker):
     f0 = FOREIGN.get(ticker, {"fx": 1.0, "ads_ratio": 1})
     return f0["fx"], f0["ads_ratio"]
 
+
+if page == "估值状态":
+    status.render_page(key, rf, erp, kd)
+    st.stop()
 
 # ======================= 股票池总览 =======================
 if page == "股票池总览":
@@ -188,7 +191,8 @@ beta = adv.number_input("Beta", value=float(d["beta"]), step=0.05, help="股价�
 extra = adv.number_input("额外风险折价 %", value=2.0 if ticker in FOREIGN and ticker != "TSM" else 0.0, step=0.5,
                                 help="如 VIE 结构、退市、地缘政治风险，直接加到折现率上。") / 100
 
-top = st.container()   # 估值结果放在滑块上方，手机上无需先划过滑块
+sticky = st.container()   # 吸顶估值条
+top = st.container()   # 估值结果放在假设输入上方，手机上无需先划过输入框
 base_opt = st.radio("基期自由现金流（已扣 SBC）", ["最近一年", "近3年平均", "手动输入"], horizontal=True)
 p0, meta = build(d, rf=rf, erp=erp, kd=kd, extra=extra, fx=fx, ads=ads, beta=beta,
                  base="avg3" if base_opt == "近3年平均" else "last")
@@ -196,13 +200,25 @@ fcf_override = None
 if base_opt == "手动输入":
     fcf_override = st.number_input("基期 FCF（十亿美元）", value=round(p0.fcf0 / 1e9, 2)) * 1e9
 
+def _preset(t, g, gt, w):
+    st.session_state[f"g1_{t}"] = float(min(40.0, max(-10.0, g)))
+    st.session_state[f"gt_{t}"] = float(gt)
+    st.session_state[f"w_{t}"] = float(min(15.0, max(5.0, w)))
+
+
+g_a, w_a = round(meta["g1_auto"] * 100, 1), round(meta["wacc_auto"] * 100, 1)
+st.caption("快速设定假设（再用 ＋/－ 微调）")
+pc = st.columns(3)
+pc[0].button("保守", key=f"pc_{ticker}", on_click=_preset, args=(ticker, g_a - 4, 2.0, w_a + 1))
+pc[1].button("基准", key=f"pb_{ticker}", on_click=_preset, args=(ticker, g_a, 2.5, w_a))
+pc[2].button("乐观", key=f"po_{ticker}", on_click=_preset, args=(ticker, g_a + 4, 3.0, w_a - 1))
 c1, c2, c3, c4 = st.columns(4)
-g1 = c1.slider("高增长期增速 %", -10.0, 40.0, float(round(meta["g1_auto"] * 100, 1)), 0.5,
-               key=f"g1_{ticker}", help="前5年自由现金流的年增长率。默认取近3年营收CAGR，请结合你对公司的判断调整。") / 100
-g_term = c2.slider("永续增长率 %", 0.0, 4.0, 2.5, 0.1, key=f"gt_{ticker}", help="第10年后永远增长的速度，不宜超过长期经济增速。") / 100
-wacc = c3.slider("折现率 WACC %", 5.0, 15.0, float(round(meta["wacc_auto"] * 100, 1)), 0.1,
+g1 = c1.number_input("高增长期增速 %", -10.0, 40.0, float(round(meta["g1_auto"] * 100, 1)), 0.5,
+               key=f"g1_{ticker}", help="前5年自由现金流的年增长率。默认取分析师一致预期的营收增速（可用时），否则取近3年营收CAGR，请结合你对公司的判断调整。") / 100
+g_term = c2.number_input("永续增长率 %", 0.0, 4.0, 2.5, 0.1, key=f"gt_{ticker}", help="第10年后永远增长的速度，不宜超过长期经济增速。") / 100
+wacc = c3.number_input("折现率 WACC %", 5.0, 15.0, float(round(meta["wacc_auto"] * 100, 1)), 0.1,
                  key=f"w_{ticker}", help="未来现金流打折的比例，越高估值越低。默认由 CAPM 自动计算。") / 100
-c4.metric("近3年营收 CAGR（参考）", f"{meta['cagr']*100:.1f}%")
+c4.metric("增速默认来源", meta["g_src"], f"历史CAGR {meta['cagr']*100:.1f}%", delta_color="off")
 if wacc <= g_term:
     st.error("折现率必须大于永续增长率"); st.stop()
 
@@ -214,7 +230,11 @@ r = dcf_value(p)
 sc = scenarios(p) if dcf_ok else {}
 implied = reverse_dcf(p, price) if dcf_ok else None
 rel = relative_table(d, fx, ads)
+snap = peers.pool_snapshot()
+prow, _ = peers.peer_table(d, snap)
 
+if dcf_ok:
+    sticky.markdown(valuation_card(price, r["per_share"], sc["悲观"], sc["乐观"]), unsafe_allow_html=True)
 for msg in quality_flags(d, p, r, meta["fcf_hist"]):
     top.warning(msg)
 
@@ -233,27 +253,31 @@ else:
 
 # 模型分歧度
 vals = {"DCF": r["per_share"] if dcf_ok else None}
-vals.update({x["方法"]: x["中(中位)"] for x in rel})
+vals.update({x["方法"]: x["中(中位)"] for x in rel + prow})
 dv = divergence(vals)
 if dv == dv:
     top.info(f"模型分歧度：{dv*100:.0f}%（各方法中位估值的最高与最低之差 ÷ 中位数）。"
             + ("分歧较大，说明结论对方法很敏感，需更谨慎。" if dv > 0.6 else "各方法大体接近。"))
 
 top.caption("↓ 拖动下方「假设」滑块，上面的结果会实时变化")
-t0, tv, t1, t2, t3, t4 = st.tabs(["估值总览", "价值投资视角", "敏感性热力图", "相对估值", "现金流预测", "数据明细"])
+t0, tv, tp, t1, t2, t3, t4 = st.tabs(["估值总览", "价值投资视角", "同行与预期", "敏感性热力图", "相对估值", "现金流预测", "数据明细"])
 with tv:
     value_view.render(d, p, rf, price, fx, ticker, r["per_share"] if dcf_ok else None)
+with tp:
+    peers.render(d, snap)
+    peers.consensus_panel(d, meta)
 with t0:
     bars = []
     if dcf_ok:
         bars.append(("DCF<br>悲观–乐观", sc["悲观"], sc["乐观"], sc["基准"]))
-    bars += [(x["方法"] + "<br>历史25–75分位", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in rel]
+    bars += [(x["方法"] + "<br>历史25–75分位", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in rel] + [(x["方法"] + "<br>同行25–75分位", x["低(25分位)"], x["高(75分位)"], x["中(中位)"]) for x in prow]
     if bars:
         fig = go.Figure()
         for name, lo, hi, mid in bars:
             fig.add_trace(go.Bar(y=[name], x=[hi - lo], base=[lo], orientation="h", showlegend=False,
                                  text=f"${lo:,.0f} – ${hi:,.0f}", textposition="inside",
                                  hovertemplate=f"{name}<br>中枢 ${mid:,.0f}<extra></extra>"))
+        fig.update_traces(marker_color="#3B82F6")
         fig.add_vline(x=price, line_dash="dash", annotation_text=f"当前股价 ${price:,.0f}")
         fig.update_layout(height=120 + 60 * len(bars), margin=dict(l=10, r=10, t=30, b=10), xaxis_title="每股价值（美元）")
         pplot(fig, width="stretch")
@@ -263,7 +287,7 @@ with t1:
         gs = [g1 + x / 100 for x in range(-4, 5, 2)]
         ws = [wacc + x / 200 for x in range(-3, 4)]
         df = pd.DataFrame(sensitivity(p, gs, ws), index=[f"{w*100:.1f}%" for w in ws], columns=[f"{g*100:.0f}%" for g in gs])
-        pplot(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="RdYlGn",
+        pplot(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="Blues",
                                   labels=dict(x="高增长期增速", y="WACC", color="每股价值")), width="stretch")
 with t2:
     if rel:

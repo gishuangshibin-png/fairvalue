@@ -1,5 +1,5 @@
 """数据层：Financial Modeling Prep (stable API) + 本地 JSON 缓存。
-每只股票约 5 次请求（现金流/利润表/资产负债表/概况/历史比率）。字段名以 FMP 官方文档为准。"""
+每只股票约 6 次请求（现金流/利润表/资产负债表/概况/历史比率/分析师预期）。字段名以 FMP 官方文档为准。"""
 import json, os, time, requests
 
 BASE = "https://financialmodelingprep.com/stable"
@@ -33,6 +33,16 @@ def _pos(rows, k):
     return [r[k] for r in rows if isinstance(r.get(k), (int, float)) and r[k] > 0]
 
 
+def _consensus(est, fiscal_date):
+    """只保留最近财年之后的年度预期（最多4年，按日期升序）。"""
+    out = []
+    for r in est or []:
+        dt, rev = r.get("date"), r.get("revenueAvg")
+        if dt and rev and fiscal_date and dt > fiscal_date:
+            out.append({"date": dt, "rev": rev, "eps": r.get("epsAvg"), "n": r.get("numAnalystsRevenue") or 0})
+    return sorted(out, key=lambda x: x["date"])[:4]
+
+
 def fetch(ticker: str, key: str, max_age_hours=24, cache_only=False):
     d, ts = store.load_stock(ticker)
     if d and d.get("schema") == SCHEMA and (cache_only or time.time() - ts < max_age_hours * 3600):
@@ -50,6 +60,12 @@ def fetch(ticker: str, key: str, max_age_hours=24, cache_only=False):
         raise
     except Exception:
         ratios = []
+    try:
+        est = _get("analyst-estimates", key, symbol=ticker, period="annual", page=0, limit=10)
+    except QuotaError:
+        raise
+    except Exception:
+        est = []          # 无权限(402)或其他错误：降级为历史增速
     shares = inc[0]["weightedAverageShsOutDil"]
     eps = inc[0].get("epsDiluted")
     if eps is None and inc[0].get("netIncome") is not None:
@@ -72,6 +88,7 @@ def fetch(ticker: str, key: str, max_age_hours=24, cache_only=False):
         "capex_hist": [abs(c.get("capitalExpenditure") or 0) for c in cf],
         "da_hist": [c.get("depreciationAndAmortization") or 0 for c in cf],
         "opinc_hist": [i.get("operatingIncome") or 0 for i in inc],
+        "consensus": _consensus(est, cf[0].get("date")),
         "hist_pe": _pos(ratios, "priceToEarningsRatio"),
         "hist_ev_ebitda": _pos(ratios, "enterpriseValueMultiple"),
         "hist_p_fcf": _pos(ratios, "priceToFreeCashFlowRatio"),

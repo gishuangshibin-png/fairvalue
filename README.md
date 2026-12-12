@@ -2,7 +2,7 @@
 
 ## 架构
 - 用户访问网站：只读 SQLite，**不调用外部 API，不需要 Key**
-- 后台任务 refresh.py：每 24h 按额度分批更新股票池（每只约 5 次请求）
+- 后台任务 refresh.py：每 24h 按额度分批更新股票池（每只约 6 次请求）
 - 数据与用户都在 DATA_DIR（默认 ./data），部署时务必挂载持久卷
 
 ## 本地运行（Windows PowerShell）

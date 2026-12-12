@@ -59,11 +59,11 @@ def render(d, p, rf, price, fx, ticker, main_value=None):
     st.markdown("**2. 保守折现 + 安全边际**")
     oe0 = sum(oe[:3]) / len(oe[:3])
     c1, c2 = st.columns(2)
-    prem = c1.slider("国债利率之上加（%）", 0.0, 6.0, 3.0, 0.5, key=f"vp_{ticker}", help="简化的保守折现率 = 国债利率 + 此溢价。") / 100
-    mos = c2.slider("安全边际（折扣 %）", 0.0, 50.0, 30.0, 5.0, key=f"vm_{ticker}", help="在估值上再打的折扣，只展示参考价，不是买入建议。") / 100
+    prem = c1.number_input("国债利率之上加（%）", 0.0, 6.0, 3.0, 0.5, key=f"vp_{ticker}", help="简化的保守折现率 = 国债利率 + 此溢价。") / 100
+    mos = c2.number_input("安全边际（折扣 %）", 0.0, 50.0, 30.0, 5.0, key=f"vm_{ticker}", help="在估值上再打的折扣，只展示参考价，不是买入建议。") / 100
     c3, c4 = st.columns(2)
-    g1 = c3.slider("高增长期增速（保守）%", 0.0, 15.0, float(round(min(max(p.g1, 0.0), 0.08) * 100, 1)), 0.5, key=f"vg_{ticker}") / 100
-    gt = c4.slider("永续增长率 %", 0.0, 3.0, 2.0, 0.1, key=f"vt_{ticker}") / 100
+    g1 = c3.number_input("高增长期增速（保守）%", 0.0, 15.0, float(round(min(max(p.g1, 0.0), 0.08) * 100, 1)), 0.5, key=f"vg_{ticker}") / 100
+    gt = c4.number_input("永续增长率 %", 0.0, 3.0, 2.0, 0.1, key=f"vt_{ticker}") / 100
     v = conservative_value(p, oe0, rf, prem, g1, gt)
     if v is None:
         st.warning("近3年平均所有者收益 ≤ 0，或折现率 ≤ 永续增长率，无法估值。"); return

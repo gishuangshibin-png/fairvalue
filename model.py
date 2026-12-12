@@ -2,13 +2,30 @@ import numpy as np
 from engine import DCFInput, capm_wacc, multiple_value, percentile_rank
 
 
+def consensus_growth(d):
+    """前瞻增速：最近财年营收 → 分析师预期的最后一个预测年(最多3年)，年化。
+    返回 (增速, 年数, 最少分析师数)；覆盖不足3位、数据缺失或异常时返回 None。"""
+    c = [x for x in (d.get("consensus") or []) if x.get("rev") and x["rev"] > 0][:3]
+    rev0 = (d.get("rev_hist") or [None])[0]
+    if not c or not rev0 or rev0 <= 0 or not d.get("fiscal_date"):
+        return None
+    if min(x.get("n") or 0 for x in c) < 3:
+        return None
+    yrs = int(c[-1]["date"][:4]) - int(d["fiscal_date"][:4])
+    ratio = c[-1]["rev"] / rev0
+    if yrs < 1 or not 0.3 < ratio < 5:
+        return None
+    return ratio ** (1 / yrs) - 1, yrs, min(x["n"] for x in c)
+
+
 def build(d, *, rf, erp, kd=0.05, extra=0.0, fx=1.0, ads=1.0, g1=None, g_term=0.025,
           wacc=None, beta=None, base="last", fcf_override=None):
     """由原始财务数据组装 DCF 输入。fx: 财报币种→USD；ads: 每 ADS 对应普通股数。"""
     fcf_hist = [x * fx for x in d["fcf_hist"]]
     rev = d["rev_hist"]
     cagr = (rev[0] / rev[-1]) ** (1 / (len(rev) - 1)) - 1 if len(rev) > 1 and rev[-1] > 0 else 0.08
-    g1_auto = max(0.0, min(cagr, 0.25))
+    cg = consensus_growth(d)
+    g1_auto = max(0.0, min(cg[0] if cg else cagr, 0.25))
     mcap = d["mcap"] or d["price"] * d["shares"]
     wacc_auto = capm_wacc(rf, beta or d["beta"], erp, mcap, d["debt"] * fx, kd) + extra
     if fcf_override is not None:
@@ -20,7 +37,7 @@ def build(d, *, rf, erp, kd=0.05, extra=0.0, fx=1.0, ads=1.0, g1=None, g_term=0.
     w = wacc if wacc is not None else max(wacc_auto, g_term + 0.02)
     p = DCFInput(fcf0=fcf0, g1=g1 if g1 is not None else g1_auto, g_term=g_term, wacc=w,
                  net_debt=(d["debt"] - d["cash"]) * fx, shares=d["shares"] / ads)
-    return p, {"cagr": cagr, "g1_auto": g1_auto, "wacc_auto": wacc_auto, "fcf_hist": fcf_hist}
+    return p, {"cagr": cagr, "g_cons": cg, "g_src": "分析师一致预期" if cg else "历史营收CAGR", "g1_auto": g1_auto, "wacc_auto": wacc_auto, "fcf_hist": fcf_hist}
 
 
 def relative_table(d, fx=1.0, ads=1.0):

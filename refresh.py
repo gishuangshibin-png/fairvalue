@@ -10,7 +10,7 @@ from tickers import TICKERS
 key = os.environ.get("FMP_API_KEY", "")
 if not key:
     raise SystemExit("未设置 FMP_API_KEY，跳过刷新")
-limit = int(os.getenv("REFRESH_MAX", "40"))      # 每只约 5 次请求，免费版 250 次/天
+limit = int(os.getenv("REFRESH_MAX", "38"))      # 每只约 6 次请求，免费版 250 次/天
 print("美债10Y:", get_rf(key))
 skip_fp = os.path.join(DATA_DIR, "skip.json")   # 因套餐限制(402)取不到的股票，下次自动跳过
 skip = set(json.load(open(skip_fp))) if os.path.exists(skip_fp) else set()

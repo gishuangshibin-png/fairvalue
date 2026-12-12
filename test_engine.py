@@ -33,3 +33,32 @@ p_ = DCFInput(fcf0=1, g1=0.05, g_term=0.02, wacc=0.09, net_debt=0, shares=10)
 assert value_view.conservative_value(p_, 100, 0.04, 0.03, 0.05, 0.02) is not None
 assert value_view.conservative_value(p_, -5, 0.04, 0.03, 0.05, 0.02) is None
 print("价值投资视角测试通过")
+
+import status
+assert status.vote(80, 100, 0.15) == "低" and status.vote(100, 100, 0.15) == "中" and status.vote(120, 100, 0.15) == "高"
+assert status.overall([]) == "不适用"
+assert status.overall(["低", "低", "中"]) == "偏低估"      # 3 种中 2 低
+assert status.overall(["低", "中", "中"]) == "适中"        # 仅 1/3 偏低，不够
+assert status.overall(["低", "中"]) == "偏低估"            # 2 种中 1 低、无反对
+assert status.overall(["低", "高", "中"]) == "分歧"
+assert status.overall(["高", "高", "中"]) == "偏高估"
+print("估值状态测试通过")
+
+import model, peers
+dd = {"rev_hist": [100.0], "fiscal_date": "2025-12-31",
+      "consensus": [{"date": "2026-12-31", "rev": 110.0, "n": 10}, {"date": "2027-12-31", "rev": 121.0, "n": 9}, {"date": "2028-12-31", "rev": 133.1, "n": 9}]}
+g, yrs, n = model.consensus_growth(dd); assert abs(g - 0.10) < 1e-9 and yrs == 3 and n == 9
+assert model.consensus_growth({**dd, "consensus": [{**x, "n": 2} for x in dd["consensus"]]}) is None    # 分析师太少
+assert model.consensus_growth({**dd, "consensus": [{"date": "2026-12-31", "rev": 900.0, "n": 10}]}) is None   # 数据异常
+assert model.consensus_growth({"rev_hist": [100.0], "fiscal_date": "2025-12-31"}) is None
+me = {"ticker": "X", "sector": "Tech", "currency": "USD", "price": 100.0, "shares": 1.0, "eps": 5.0, "ebitda": 10.0,
+      "fcf_reported": [8.0], "debt": 0.0, "cash": 0.0}
+snap = [{"代码": f"P{i}", "名称": "p", "sector": "Tech", "pe": pe, "ev_ebitda": ev, "p_fcf": pf}
+        for i, (pe, ev, pf) in enumerate([(10, 8, 9), (12, 9, 10), (14, 10, 11), (16, 11, 12), (18, 12, 13)])]
+snap.append({"代码": "O", "名称": "o", "sector": "Other", "pe": 99, "ev_ebitda": 99, "p_fcf": 99})
+rows, pr = peers.peer_table(me, snap)
+assert len(pr) == 5 and rows[0]["同行数"] == 5                          # 只取同板块，且排除自己
+assert abs(rows[0]["中(中位)"] - 14 * 5) < 1e-9                          # P/E 中位 14 × EPS 5
+assert abs(rows[0]["当前倍数"] - 20) < 1e-9 and rows[0]["当前所处分位%"] == 100.0
+assert peers.peer_table(me, snap[:3])[0] == []                           # 同行不足4家不给结论
+print("同行/一致预期测试通过")

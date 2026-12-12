@@ -29,10 +29,10 @@ def render(d, rf, erp, ticker):
     ke0 = rf + d["beta"] * erp
     st.info("金融类公司的现金流难以界定，本页改用 **P/B–ROE 模型**：回报率（ROE）越高、风险越低，公司越值得溢价于净资产。")
     c1, c2, c3 = st.columns(3)
-    roe = c1.slider("可持续 ROE %", 0.0, 30.0, float(round(roe0 * 100, 1)), 0.5, key=f"fr_{ticker}",
+    roe = c1.number_input("可持续 ROE %", 0.0, 30.0, float(round(roe0 * 100, 1)), 0.5, key=f"fr_{ticker}",
                     help="长期能维持的净资产收益率。默认取最近一年，请结合周期调整。") / 100
-    g = c2.slider("长期增长率 %", 0.0, 5.0, 3.0, 0.1, key=f"fg_{ticker}") / 100
-    ke = c3.slider("股权成本 Ke %", 5.0, 15.0, float(min(15.0, max(5.0, round(ke0 * 100, 1)))), 0.1, key=f"fk_{ticker}",
+    g = c2.number_input("长期增长率 %", 0.0, 5.0, 3.0, 0.1, key=f"fg_{ticker}") / 100
+    ke = c3.number_input("股权成本 Ke %", 5.0, 15.0, float(min(15.0, max(5.0, round(ke0 * 100, 1)))), 0.1, key=f"fk_{ticker}",
                    help="股东要求的回报率 = 无风险利率 + Beta × 风险溢价。") / 100
     if ke <= g:
         st.error("股权成本必须大于长期增长率"); return
@@ -49,6 +49,6 @@ def render(d, rf, erp, ticker):
     kes = [ke + x / 200 for x in (-4, -2, 0, 2, 4)]
     df = pd.DataFrame([[justified_pb(r, k, g) * bvps if k > g else float("nan") for r in roes] for k in kes],
                       index=[f"{k*100:.1f}%" for k in kes], columns=[f"{r*100:.1f}%" for r in roes])
-    pplot(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="RdYlGn",
+    pplot(px.imshow(df, text_auto=".0f", aspect="auto", color_continuous_scale="Blues",
                               labels=dict(x="ROE", y="Ke", color="每股价值")), width="stretch")
     st.caption("局限：账面净资产含商誉等无形资产；银行盈利受利率与信用周期影响，ROE 请用正常化水平。免责声明：仅供教育与研究，不构成投资建议。")
