@@ -11,7 +11,7 @@ CSS = """<style>
 /* 隐藏平台痕迹（保留左上角侧边栏按钮） */
 #MainMenu,footer,[data-testid="stToolbar"],[data-testid="stDecoration"],[data-testid="stStatusWidget"],
 [data-testid="stAppDeployButton"],.stDeployButton,[class*="viewerBadge"],[class*="StatusWidget"]{display:none!important;visibility:hidden!important}
-header[data-testid="stHeader"]{background:transparent!important;height:2.5rem!important}
+header[data-testid="stHeader"]{background:var(--page)!important;height:2.5rem!important}   /* 不透明：滚动内容不会从吸顶条上方的缝里透出来 */
 [data-testid="stElementContainer"]:has(style){display:none!important}
 .block-container{padding-top:2.6rem;max-width:1100px}
 h1{padding:0 0 .3rem!important;font-size:1.55rem!important;line-height:1.25!important}
@@ -26,6 +26,10 @@ h1{padding:0 0 .3rem!important;font-size:1.55rem!important;line-height:1.25!impo
 button[role="tab"][aria-selected="true"],button[role="tab"][aria-selected="true"] p{color:var(--blue)!important}
 button[data-testid="stBaseButton-segmented_controlActive"]{background:rgba(41,98,255,.12)!important;border-color:var(--blue)!important;color:var(--blue)!important}
 button[data-testid="stBaseButton-segmented_controlActive"] p{color:var(--blue)!important}
+[data-baseweb="input"]:focus-within,[data-baseweb="base-input"]:focus-within{border-color:var(--blue)!important}
+[data-testid="stBaseButton-secondary"]:hover{border-color:var(--blue)!important;color:var(--blue)!important}
+button[data-testid="stBaseButton-pillsActive"]{background:rgba(41,98,255,.12)!important;border-color:var(--blue)!important;color:var(--blue)!important}
+button[data-testid="stBaseButton-pillsActive"] p{color:var(--blue)!important}
 .sv-note{font-size:.74rem;color:var(--mut);margin:-.4rem 0 .6rem}
 /* 图表坐标轴/标注文字跟随主题色（热力图格内文字保持自动对比色） */
 [data-testid="stPlotlyChart"] :is(.xtick,.ytick,.xtitle,.ytitle,.g-xtitle,.g-ytitle) text,

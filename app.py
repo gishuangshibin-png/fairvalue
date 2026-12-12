@@ -1,5 +1,5 @@
 import os, time
-import store, financial, value_view, status, peers
+import store, financial, value_view, status, peers, edgar
 from ui import inject, pplot, valuation_card
 import pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from engine import DCFInput, dcf_value, reverse_dcf, sensitivity, scenarios, divergence
@@ -30,7 +30,7 @@ with st.sidebar:
             st.session_state.pop("user"); st.rerun()
     else:
         with st.expander("登录 / 注册（保存自选与情景）"):
-            mode = st.radio("方式", ["登录", "注册"], horizontal=True, label_visibility="collapsed")
+            mode = st.segmented_control("方式", ["登录", "注册"], default="登录", label_visibility="collapsed", key="auth_mode") or "登录"
             u = st.text_input("用户名"); pw = st.text_input("密码（至少8位）", type="password")
             if st.button(mode):
                 ok, msg = (store.login if mode == "登录" else store.register)(u, pw)
@@ -193,7 +193,7 @@ extra = adv.number_input("额外风险折价 %", value=2.0 if ticker in FOREIGN 
 
 sticky = st.container()   # 吸顶估值条
 top = st.container()   # 估值结果放在假设输入上方，手机上无需先划过输入框
-base_opt = st.radio("基期自由现金流（已扣 SBC）", ["最近一年", "近3年平均", "手动输入"], horizontal=True)
+base_opt = st.segmented_control("基期自由现金流（已扣 SBC）", ["最近一年", "近3年平均", "手动输入"], default="最近一年", key=f"base_{ticker}") or "最近一年"
 p0, meta = build(d, rf=rf, erp=erp, kd=kd, extra=extra, fx=fx, ads=ads, beta=beta,
                  base="avg3" if base_opt == "近3年平均" else "last")
 fcf_override = None
@@ -306,6 +306,7 @@ with t3:
         out = pd.DataFrame({"年": range(1, 11), "FCF": r["fcfs"]})
         st.download_button("导出预测 CSV", out.to_csv(index=False).encode("utf-8-sig"), f"{ticker}_dcf.csv")
 with t4:
+    edgar.render_table(d)
     st.json({k: v for k, v in d.items() if not k.startswith("hist_")} | {"hist_倍数": {k: d[k] for k in d if k.startswith("hist_")}})
     st.caption("FCF = 经营现金流 − 资本开支 − SBC；股本为稀释后加权平均；债务不含经营租赁；历史倍数来自年报。")
 

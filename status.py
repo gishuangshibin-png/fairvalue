@@ -85,7 +85,7 @@ def render_page(key, rf, erp, kd):
     cols = st.columns(4)
     for c, k in zip(cols, ["偏低估", "适中", "偏高估", "分歧"]):
         c.metric(SHOW[k], f"{cnt[k]} 只")
-    pick = st.radio("筛选", ["全部"] + list(SHOW), horizontal=True, label_visibility="collapsed")
+    pick = st.pills("筛选", ["全部"] + list(SHOW), default="全部", label_visibility="collapsed", key="status_pick") or "全部"
     rows = [{"代码": t, "状态": SHOW[a["label"]], "方法一致性": f"{a['lo']}低 / {a['mid']}中 / {a['hi']}高" + ("（仅1种）" if a["n"] == 1 else ""),
              "股价": d["price"], "中枢均值vs股价%": -a["avg_gap"] if a["avg_gap"] is not None else None, "名称": d.get("name")}
             for t, (d, a) in res.items() if pick == "全部" or a["label"] == pick]
